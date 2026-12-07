@@ -1,2 +1,97 @@
 # ssg-reaper-desk
-A multi-agent content desk on Grok Bot for veteran creator SSG REAPER: agent charters, job flow, learning loop, and tested desk tools.
+
+[![tests](https://github.com/SSGREAPER/ssg-reaper-desk/actions/workflows/tests.yml/badge.svg)](https://github.com/SSGREAPER/ssg-reaper-desk/actions/workflows/tests.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**A multi-agent content desk built on Grok Bot for veteran creator [SSG REAPER](https://x.com/SSGREAPER_). Brand line: *We Have Your SIX.***
+
+SSG REAPER makes men's and veterans' mental-health content and gaming news. This repo shows how the desk behind it works: eight single-purpose agents, a job flow with hard gates, and a learning loop that turns mistakes into tested rules. It contains the agent charters, the architecture and loop docs, and three small tested tools the desk runs in production.
+
+## The crew (v2)
+
+| Agent | Job |
+|---|---|
+| **CEO** | Front door: task cards, routing, usage governor |
+| **Scout** | Ranked slate with receipts: source link, facts file, outlier math |
+| **Writer** | Every published word, mapped to fact ids |
+| **Clip** | Renders cut from genuine, already-published footage |
+| **Proof** | PASS or FAIL before anything ships |
+| **Ship** | The only poster of originals; logs every live link |
+| **Comms** | Replies as the owner, one question back per comment |
+| **Coach** | Runs the learning loop and the Sunday scorecard |
+
+Charters are in [`agents/`](agents). The desk is moving from a v1 crew of eleven agents to these eight; each old agent writes a hand-off note covering its open jobs and lessons before it is retired.
+
+## How a job flows
+
+`owner message → CEO card → Scout slate + facts → Writer / Clip → Proof → Ship (post gate) → Comms → Coach learns`
+
+1. CEO turns a message into a card with a done-when line.
+2. Scout finds the topic and records the exact source sentence for every claim.
+3. Writer drafts only from that facts file; Clip cuts genuine footage.
+4. Proof says PASS or FAIL. Makers never grade their own work.
+5. Ship runs the post gate, posts, logs the link.
+6. Comms talks to the audience at a capped, human pace.
+7. Coach reads the corrections and improves the rules.
+
+Diagram and details: [docs/architecture.md](docs/architecture.md).
+
+## The learning loop
+
+1. **Log** every correction as one tagged line.
+2. **Rule:** the same fix 2-3 times becomes a one-line rule (or a skill).
+3. **Test:** the rule runs on the agent's next **5 tasks** against its 10-task baseline.
+4. **Rollback:** if the average drops, the rule is rolled back and never re-adopted with the same wording.
+5. **Archive:** unused or failed rules are archived with a reason, never deleted.
+
+Limits: 3 rule edits per agent per week, 20 active rules per agent, one change at a time. Full spec: [docs/learning-loop.md](docs/learning-loop.md).
+
+## Safety gates
+
+- **Post caps:** 3 X originals per day, 150+ minutes apart, never in the owner's own posting slots, media on every post, no retry before the log is checked for that exact text.
+- **Proof gate:** nothing ships without a PASS from a different agent.
+- **Facts gate:** no claim without a source sentence in the facts file.
+- **No spend:** no purchases, paid trials or paid usage; the usage governor throttles instead.
+- **Crisis line:** crisis comments get the line verbatim ("Dial 988, then press 1 · Text 838255 · veteranscrisisline.net") and a priority flag, never a debate.
+- **Secrets stay out:** credentials and contact details live in a vault, never in files.
+
+## Tools
+
+Small, standard-library-only Python 3.10+ tools with tests:
+
+| Tool | What it does |
+|---|---|
+| [`scripts/post_gate.py`](scripts/post_gate.py) | Allow or block a post: daily cap, 150-minute spacing, reserved slots, exact-duplicate text |
+| [`scripts/rule_tester.py`](scripts/rule_tester.py) | Keep, roll back, or keep testing a rule from baseline vs trial scores |
+| [`scripts/usage_governor.py`](scripts/usage_governor.py) | Turn "% of usage used" into Normal / Lean / Pause / Hold |
+
+```bash
+python -m unittest discover -s tests -v
+
+python scripts/post_gate.py --log posts.jsonl --text "hello" --now 2026-12-06T21:00:00-08:00
+python scripts/rule_tester.py --history 2,2,1,2,2,1,2,2,2,1 --trial 2,2,1,2,2
+python scripts/usage_governor.py --used 72 --days-to-reset 3
+```
+
+## Results
+
+Real, verified numbers only. Nothing here is projected or estimated.
+
+- **424 followers on X** (@SSGREAPER_), checked by the desk's follower tracker on 2026-12-06.
+- 22 unit tests across the three tools, run on every push.
+
+More numbers will be added only after they are checked against the platform.
+
+## Repo layout
+
+```
+agents/      charters for the eight agents
+docs/        architecture.md, learning-loop.md
+scripts/     post_gate.py, rule_tester.py, usage_governor.py
+tests/       unit tests (python -m unittest)
+.github/     CI workflow
+```
+
+## License
+
+[MIT](LICENSE). This repo describes how the desk works; it contains no accounts, credentials, footage, or private files.
