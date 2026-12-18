@@ -5,7 +5,7 @@
 
 **A multi-agent content desk built on Grok Bot for veteran creator [SSG REAPER](https://x.com/SSGREAPER_).**
 
-SSG REAPER covers men's mental health, veteran mental health, news, gaming, streamers and drama across YouTube, TikTok, X and Instagram. This repo shows how the desk behind it works: eight single-purpose agents, a job flow with hard gates, and a learning loop that turns mistakes into tested rules. It contains the agent charters, the architecture and loop docs, and three small tested tools the desk runs in production.
+SSG REAPER covers men's mental health, veteran mental health, news, gaming, streamers and drama across YouTube, TikTok, X and Instagram. This repo shows how the desk behind it works: eight single-purpose agents, a job flow with hard gates, and a learning loop that turns mistakes into tested rules. It contains the agent charters, the architecture and loop docs, and tested local workflow and media tools.
 
 ## The crew (v2)
 
@@ -78,7 +78,7 @@ python scripts/usage_governor.py --used 72 --days-to-reset 3
 Real, verified numbers only. Nothing here is projected or estimated.
 
 - **424 followers on X** (@SSGREAPER_), checked by the desk's follower tracker on 2026-12-06.
-- 22 unit tests across the three tools, run on every push.
+- Automated tests cover the desk tools, persistent workflow, local clip scouting and actual media rendering.
 
 More numbers will be added only after they are checked against the platform.
 
@@ -87,7 +87,7 @@ More numbers will be added only after they are checked against the platform.
 ```
 agents/      charters for the eight agents
 docs/        architecture.md, learning-loop.md
-scripts/     post_gate.py, rule_tester.py, usage_governor.py
+scripts/     post gate, rule tester, usage governor, job controller, media worker, clip scout
 tests/       unit tests (python -m unittest)
 .github/     CI workflow
 ```
@@ -98,4 +98,4 @@ tests/       unit tests (python -m unittest)
 
 ## Local production infrastructure
 
-The persistent [job controller](scripts/job_controller.py) and [FFmpeg media worker](scripts/media_worker.py) provide review-gated job handoffs and actual explicit-range media renders. See [production setup and limits](docs/production-controller.md). No automatic platform send is implemented.
+The persistent [job controller](scripts/job_controller.py) and [FFmpeg media worker](scripts/media_worker.py) provide review-gated job handoffs and actual explicit-range media renders. The [clip scout](scripts/clip_scout.py) scans local footage for review candidates and builds an explicit, source-hash-bound render manifest. See [production setup and limits](docs/production-controller.md). No automatic platform send is implemented.
