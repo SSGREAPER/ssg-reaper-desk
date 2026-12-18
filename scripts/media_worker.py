@@ -43,6 +43,8 @@ def render_clips(segments, output, vertical=False, music=None):
         for index,s in enumerate(segments):
             source=Path(s["source"]).resolve()
             receipt=media_receipt(source)
+            if "expected_sha256" in s and s["expected_sha256"] != receipt["sha256"]:
+                raise ValueError("source changed since candidate selection")
             start,end=float(s["start"]),float(s["end"])
             validate_range(source,start,end)
             info=probe(source)
