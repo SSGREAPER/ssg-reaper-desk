@@ -91,7 +91,10 @@ def transition(job, actor, action, data):
         require(actor == "Clip" and state == "production", "render requires Clip and production state")
         paths = data.get("paths")
         require(isinstance(paths, list) and paths, "at least one actual media asset is required")
-        job["media"] = [media_receipt(p) for p in paths]
+        media = [media_receipt(p) for p in paths]
+        if "expected_receipts" in data:
+            require(data["expected_receipts"] == media, "render receipt mismatch")
+        job["media"] = media
         job["state"] = "proof"
     elif action == "proof":
         require(actor == "Proof" and state == "proof", "proof requires independent Proof agent")
@@ -169,11 +172,14 @@ class Desk:
     def events(self,id):
         self.get(id)
         return [{"ts":ts,"actor":actor,"action":action,"data":json.loads(data)} for ts,actor,action,data in self.db.execute("SELECT ts,actor,action,data FROM events WHERE job_id=? ORDER BY seq",(id,))]
-    def act(self,id,actor,action,data):
+    def act(self,id,actor,action,data,expected_job_hash=None):
         require(isinstance(data,dict), "event data must be an object")
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            job = transition(self.get(id),actor,action,data)
+            current = self.get(id)
+            if expected_job_hash is not None:
+                require(fingerprint(current) == expected_job_hash, "job changed while worker was running")
+            job = transition(current,actor,action,data)
             self.db.execute("UPDATE jobs SET payload=? WHERE id=?",(json.dumps(job),id))
             self._event(id,actor,action,data)
         return job
