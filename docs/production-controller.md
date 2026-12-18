@@ -129,9 +129,12 @@ and system font support required). No source is overwritten. Review caption
 legibility, timing and context. For edited timelines, import cues timed to the
 final edit rather than reuse source timestamps.
 
-The music scanner decodes mono PCM and flags energy onsets. It is not a reliable
-tempo or downbeat detector for all genres. Listen and choose actual endpoints
-from the report. `visuals.json` is an array of authorized source-range objects,
+The music scanner decodes mono PCM and flags energy onsets. It also estimates
+a beat period and phase from onset intervals, with an explicit confidence score
+and beat timestamps. This is a timing aid, not a music-understanding model:
+syncopation, half/double-time ambiguity, sparse arrangements and genre changes
+can mislead it. Meter and downbeats are deliberately not inferred. Listen and
+choose actual endpoints from the report. `visuals.json` is an array of authorized source-range objects,
 one per chosen endpoint; the planner trims each clip without speeding it up or
 stretching it. Endpoint tolerance is 60 ms, and actual frame/audio encoding may
 round timing. The worker checks source hashes again before rendering. It replaces
