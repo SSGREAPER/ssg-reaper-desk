@@ -69,7 +69,7 @@ Python 3.10+ tools with tests. Media tools require FFmpeg/ffprobe (captioning an
 | [`scripts/rule_tester.py`](scripts/rule_tester.py) | Keep, roll back, or keep testing a rule from baseline vs trial scores |
 | [`scripts/usage_governor.py`](scripts/usage_governor.py) | Turn "% of usage used" into Normal / Lean / Pause / Hold |
 | [`scripts/clip_scout.py`](scripts/clip_scout.py) | Visual scene candidates with explicit review and hash-bound selections |
-| [`scripts/production_tools.py`](scripts/production_tools.py) | Offline local Whisper transcription, timed transcript import, keyword matching, caption burn-in, audio-onset cut plans, original motion title cards |
+| [`scripts/production_tools.py`](scripts/production_tools.py) | Offline local Whisper transcription, timed transcript import, keyword and local embedding-based semantic highlight ranking, caption burn-in, audio-onset cut plans, original motion title cards |
 | [`scripts/desk_runner.py`](scripts/desk_runner.py) | Actual render-to-Proof workflow and authorized offline export |
 
 ```bash
