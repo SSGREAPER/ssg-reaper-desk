@@ -72,6 +72,68 @@ def rank_transcript(cues, query, total, minimum=15, maximum=40, top=8):
     return rows[:top]
 
 
+def rank_semantic(cues, query, total, model_path, minimum=15, maximum=40, top=8):
+    """Rank transcript windows with a user-supplied local sentence-transformer model."""
+    cues=validate_cues(cues,total)
+    model_dir=Path(model_path).expanduser().resolve()
+    if not model_dir.is_dir():
+        raise ValueError("model_path must be an existing local sentence-transformer directory; downloads are disabled")
+    if not nonempty(query) or len(query.strip())>2000:
+        raise ValueError("query must be nonempty and at most 2000 characters")
+    if not (math.isfinite(minimum) and math.isfinite(maximum) and 0<minimum<=maximum and 1<=top<=100):
+        raise ValueError("invalid candidate limits")
+    try:
+        from sentence_transformers import SentenceTransformer
+    except ImportError:
+        raise ValueError("install the optional local semantic dependency with: pip install sentence-transformers") from None
+    windows=[]
+    for i,cue in enumerate(cues):
+        parts=[]
+        for j in range(i,len(cues)):
+            end=cues[j]["end"]
+            if end-cue["start"]>maximum:
+                break
+            parts.append(cues[j]["text"])
+            span=end-cue["start"]
+            if minimum<=span<=maximum:
+                windows.append({"start":cue["start"],"end":end,"text":" ".join(parts)})
+                if len(windows)>5000:
+                    raise ValueError("too many candidate windows; narrow the transcript or duration limits")
+    if not windows:
+        return []
+    model=SentenceTransformer(str(model_dir),device="cpu",local_files_only=True)
+    vectors=model.encode([query.strip()]+[w["text"] for w in windows],
+                         convert_to_numpy=True,normalize_embeddings=True,show_progress_bar=False)
+    try:
+        import numpy as np
+        vectors=np.asarray(vectors,dtype=float)
+        if vectors.ndim!=2 or vectors.shape[0]!=len(windows)+1 or not np.isfinite(vectors).all():
+            raise ValueError("semantic model returned invalid embeddings")
+        scores=vectors[1:] @ vectors[0]
+    except ImportError:
+        raise ValueError("numpy is required by the local sentence-transformers package") from None
+    ranked=[]
+    for window,score in zip(windows,scores):
+        ranked.append({**window,"semantic_score":round(float(score),6),"review_required":True,
+                       "ranking_method":"local_sentence_embedding"})
+    ranked.sort(key=lambda x:(-x["semantic_score"],x["start"]))
+    selected=[]
+    for item in ranked:
+        # Suppress near-duplicate overlapping windows; keep distinct moments.
+        duplicate=False
+        for prior in selected:
+            overlap=max(0,min(item["end"],prior["end"])-max(item["start"],prior["start"]))
+            shorter=min(item["end"]-item["start"],prior["end"]-prior["start"])
+            if shorter>0 and overlap/shorter>=.5:
+                duplicate=True
+                break
+        if not duplicate:
+            selected.append(item)
+            if len(selected)>=top:
+                break
+    return selected
+
+
 def _stamp(t):
     ms = round(t*1000)
     h, ms = divmod(ms, 3600000)
@@ -311,6 +373,7 @@ def main():
     a=sub.add_parser("transcript");a.add_argument("source");a.add_argument("cues");a.add_argument("output")
     a=sub.add_parser("rank");a.add_argument("report");a.add_argument("query");a.add_argument("output");a.add_argument("--minimum",type=float,default=15);a.add_argument("--maximum",type=float,default=40)
     a=sub.add_parser("transcribe");a.add_argument("source");a.add_argument("model_dir");a.add_argument("output");a.add_argument("--language")
+    a=sub.add_parser("semantic-rank");a.add_argument("report");a.add_argument("query");a.add_argument("model_dir");a.add_argument("output");a.add_argument("--minimum",type=float,default=15);a.add_argument("--maximum",type=float,default=40);a.add_argument("--top",type=int,default=8)
     a=sub.add_parser("captions");a.add_argument("source");a.add_argument("report");a.add_argument("output")
     a=sub.add_parser("music-scan");a.add_argument("source");a.add_argument("output");a.add_argument("--rights",required=True);a.add_argument("--provenance",required=True)
     a=sub.add_parser("music-plan");a.add_argument("report");a.add_argument("visuals");a.add_argument("output");a.add_argument("--ends",nargs="+",type=float,required=True)
@@ -322,6 +385,10 @@ def main():
             r=_read(x.report)
             if media_receipt(r["source"]["path"])!=r["source"]:raise ValueError("source changed")
             _write(x.output,rank_transcript(r["cues"],x.query,duration(r["source"]["path"]),x.minimum,x.maximum))
+        elif x.action=="semantic-rank":
+            r=_read(x.report)
+            if media_receipt(r["source"]["path"])!=r["source"]:raise ValueError("source changed")
+            _write(x.output,rank_semantic(r["cues"],x.query,duration(r["source"]["path"]),x.model_dir,x.minimum,x.maximum,x.top))
         elif x.action=="transcribe":_write(x.output,transcribe_local(x.source,x.model_dir,x.language))
         elif x.action=="captions":print(json.dumps(caption_preview(x.source,_read(x.report),x.output),indent=2))
         elif x.action=="music-scan":_write(x.output,music_onsets(x.source,x.rights,x.provenance))
