@@ -46,6 +46,10 @@ Diagram and details: [docs/architecture.md](docs/architecture.md).
 
 Limits: 3 rule edits per agent per week, 20 active rules per agent, one change at a time. Full spec: [docs/learning-loop.md](docs/learning-loop.md).
 
+## Current brand and editorial rules
+
+See [AGENTS.md](AGENTS.md). No mandatory signoff or viewer catchphrase; four current distribution platforms.
+
 ## Safety gates
 
 - **Post caps:** 3 X originals per day, 150+ minutes apart, never in the owner's own posting slots, media on every post, no retry before the log is checked for that exact text.
@@ -57,13 +61,16 @@ Limits: 3 rule edits per agent per week, 20 active rules per agent, one change a
 
 ## Tools
 
-Small, standard-library-only Python 3.10+ tools with tests:
+Python 3.10+ tools with tests. Media tools require FFmpeg/ffprobe (captioning and motion graphics require libass/drawtext and usable fonts):
 
 | Tool | What it does |
 |---|---|
 | [`scripts/post_gate.py`](scripts/post_gate.py) | Allow or block a post: daily cap, 150-minute spacing, reserved slots, exact-duplicate text |
 | [`scripts/rule_tester.py`](scripts/rule_tester.py) | Keep, roll back, or keep testing a rule from baseline vs trial scores |
 | [`scripts/usage_governor.py`](scripts/usage_governor.py) | Turn "% of usage used" into Normal / Lean / Pause / Hold |
+| [`scripts/clip_scout.py`](scripts/clip_scout.py) | Visual scene candidates with explicit review and hash-bound selections |
+| [`scripts/production_tools.py`](scripts/production_tools.py) | Timed transcript import, keyword matching, caption burn-in, audio-onset cut plans, original motion title cards |
+| [`scripts/desk_runner.py`](scripts/desk_runner.py) | Actual render-to-Proof workflow and authorized offline export |
 
 ```bash
 python -m unittest discover -s tests -v
