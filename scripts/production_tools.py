@@ -145,6 +145,44 @@ def rank_semantic(cues, query, total, model_path, minimum=15, maximum=40, top=8)
     return selected
 
 
+
+def build_semantic_manifest(transcript_report, candidates_report, picks, rights, provenance):
+    """Turn explicit semantic candidate selections into a hash-bound render manifest."""
+    if not isinstance(picks, list) or not picks or len(set(picks)) != len(picks):
+        raise ValueError("provide unique explicit candidate IDs")
+    if not nonempty(rights) or not nonempty(provenance):
+        raise ValueError("rights and provenance assertions required")
+    source = transcript_report.get("source")
+    if not isinstance(source, dict) or source != candidates_report.get("source"):
+        raise ValueError("semantic candidates and transcript must reference the same source receipt")
+    if candidates_report.get("ranking_method") != "local_sentence_embedding":
+        raise ValueError("unsupported candidate ranking report")
+    if media_receipt(source["path"]) != source:
+        raise ValueError("source changed since transcript or semantic ranking")
+    by_id = {row.get("id"): row for row in candidates_report.get("candidates", [])
+             if isinstance(row, dict) and nonempty(row.get("id"))}
+    segments = []
+    for candidate_id in picks:
+        if candidate_id not in by_id:
+            raise ValueError(f"unknown semantic candidate: {candidate_id}")
+        row = by_id[candidate_id]
+        try:
+            start, end = float(row["start"]), float(row["end"])
+            score = float(row["semantic_score"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("candidate needs numeric range and semantic score") from None
+        if not math.isfinite(score) or not -1 <= score <= 1 or row.get("review_required") is not True:
+            raise ValueError("candidate score or review state is invalid")
+        validate_range(source["path"], start, end)
+        segments.append({"source": source["path"], "start": start, "end": end,
+                         "rights": rights, "provenance": provenance,
+                         "expected_sha256": source["sha256"], "candidate_id": candidate_id,
+                         "semantic_score": score, "selection_query": candidates_report.get("query", "")})
+    return {"source": source, "segments": segments,
+            "ranking_method": "local_sentence_embedding", "editorial_review": "required",
+            "limitations": "Semantic ranking is not editorial approval. Verify every selected interval, surrounding context, factual claims, rights and final render independently."}
+
+
 def _stamp(t):
     ms = round(t*1000)
     h, ms = divmod(ms, 3600000)
@@ -385,6 +423,7 @@ def main():
     a=sub.add_parser("rank");a.add_argument("report");a.add_argument("query");a.add_argument("output");a.add_argument("--minimum",type=float,default=15);a.add_argument("--maximum",type=float,default=40)
     a=sub.add_parser("transcribe");a.add_argument("source");a.add_argument("model_dir");a.add_argument("output");a.add_argument("--language")
     a=sub.add_parser("semantic-rank");a.add_argument("report");a.add_argument("query");a.add_argument("model_dir");a.add_argument("output");a.add_argument("--minimum",type=float,default=15);a.add_argument("--maximum",type=float,default=40);a.add_argument("--top",type=int,default=8)
+    a=sub.add_parser("semantic-manifest");a.add_argument("report");a.add_argument("candidates");a.add_argument("output");a.add_argument("--pick",action="append",required=True);a.add_argument("--rights",required=True);a.add_argument("--provenance",required=True)
     a=sub.add_parser("captions");a.add_argument("source");a.add_argument("report");a.add_argument("output")
     a=sub.add_parser("music-scan");a.add_argument("source");a.add_argument("output");a.add_argument("--rights",required=True);a.add_argument("--provenance",required=True)
     a=sub.add_parser("music-plan");a.add_argument("report");a.add_argument("visuals");a.add_argument("output");a.add_argument("--ends",nargs="+",type=float,required=True)
@@ -400,10 +439,16 @@ def main():
             r=_read(x.report)
             if media_receipt(r["source"]["path"])!=r["source"]:raise ValueError("source changed")
             candidates=rank_semantic(r["cues"],x.query,duration(r["source"]["path"]),x.model_dir,x.minimum,x.maximum,x.top)
-            _write(x.output,{"source":r["source"],"query":x.query,"model":Path(x.model_dir).name,
+            for index, candidate in enumerate(candidates, 1):
+                candidate["id"] = f"candidate-{index:03d}"
+            _write(x.output,{"schema":"ssgreaper-semantic-candidates-v1","source":r["source"],"query":x.query,"model":Path(x.model_dir).name,
                              "ranking_method":"local_sentence_embedding","candidates":candidates,
                              "editorial_review":"required",
                              "limitations":"Embedding similarity ranks topical relevance only. It does not verify claims, predict retention, establish context or approve a clip. Review every candidate against the original media."})
+        elif x.action=="semantic-manifest":
+            transcript=_read(x.report)
+            candidates=_read(x.candidates)
+            _write(x.output,build_semantic_manifest(transcript,candidates,x.pick,x.rights,x.provenance))
         elif x.action=="transcribe":_write(x.output,transcribe_local(x.source,x.model_dir,x.language))
         elif x.action=="captions":print(json.dumps(caption_preview(x.source,_read(x.report),x.output),indent=2))
         elif x.action=="music-scan":_write(x.output,music_onsets(x.source,x.rights,x.provenance))

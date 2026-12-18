@@ -113,6 +113,7 @@ numbers, quotations and speaker attribution. This is a local inference adapter; 
 python scripts/production_tools.py transcribe source.mp4 ./models/whisper-small transcript.json --language en\npython scripts/production_tools.py transcript source.mp4 timed-cues.json transcript.json
 python scripts/production_tools.py rank transcript.json "patch recoil" candidates.json --minimum 15 --maximum 40
 python scripts/production_tools.py semantic-rank transcript.json "the moment the engine fails" ./models/all-MiniLM-L6-v2 semantic-candidates.json --minimum 15 --maximum 40 --top 8
+python scripts/production_tools.py semantic-manifest transcript.json semantic-candidates.json selected-semantic.json --pick candidate-001 --rights "licensed source" --provenance "creator-provided clip"
 python scripts/production_tools.py captions source.mp4 transcript.json captioned.mp4
 python scripts/production_tools.py music-scan song.wav onsets.json --rights "owner-owned" --provenance "original music"
 python scripts/production_tools.py music-plan onsets.json visuals.json selected-music.json --ends 1.0 2.0
@@ -122,7 +123,7 @@ python scripts/production_tools.py motion "MISSION BRIEFING" title-card.mp4 --se
 
 `timed-cues.json` is a list of objects containing numeric start/end seconds and
 text. Import a transcript timed to that exact source file and verify its words
-against playback. The `rank` command returns literal keyword matches. The `semantic-rank` command embeds the query and transcript windows with a local sentence-transformer model, sorts by cosine similarity, and suppresses substantially overlapping duplicate windows. Install `sentence-transformers` and provide a compatible model directory already on disk; `local_files_only=True` prevents downloads. The score is a relevance signal, not a factual judgment, quality guarantee or retention prediction. Verify every selected interval against the source, and do not treat embedding similarity as proof that a statement is true. Imported captions have
+against playback. The `rank` command returns literal keyword matches. The `semantic-rank` command embeds the query and transcript windows with a local sentence-transformer model, sorts by cosine similarity, and suppresses substantially overlapping duplicate windows. Candidate reports assign stable IDs; `semantic-manifest` accepts only explicit `--pick` IDs, requires rights and provenance assertions, verifies the exact source receipt again, and writes a render manifest with the original SHA-256. Pass that manifest to `media_worker.py`; the renderer rechecks the hash before encoding. Selection is not editorial approval. Install `sentence-transformers` and provide a compatible model directory already on disk; `local_files_only=True` prevents downloads. The score is a relevance signal, not a factual judgment, quality guarantee or retention prediction. Verify every selected interval against the source, and do not treat embedding similarity as proof that a statement is true. Imported captions have
 source hashes, and the preview uses actual burned-in captions (FFmpeg libass
 and system font support required). No source is overwritten. Review caption
 legibility, timing and context. For edited timelines, import cues timed to the
