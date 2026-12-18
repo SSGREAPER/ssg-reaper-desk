@@ -105,13 +105,24 @@ def rank_semantic(cues, query, total, model_path, minimum=15, maximum=40, top=8)
     vectors=model.encode([query.strip()]+[w["text"] for w in windows],
                          convert_to_numpy=True,normalize_embeddings=True,show_progress_bar=False)
     try:
-        import numpy as np
-        vectors=np.asarray(vectors,dtype=float)
-        if vectors.ndim!=2 or vectors.shape[0]!=len(windows)+1 or not np.isfinite(vectors).all():
-            raise ValueError("semantic model returned invalid embeddings")
-        scores=vectors[1:] @ vectors[0]
-    except ImportError:
-        raise ValueError("numpy is required by the local sentence-transformers package") from None
+        vectors=[[float(value) for value in row] for row in vectors]
+    except (TypeError,ValueError):
+        raise ValueError("semantic model returned invalid embeddings") from None
+    if len(vectors)!=len(windows)+1 or not vectors or not vectors[0]:
+        raise ValueError("semantic model returned invalid embedding dimensions")
+    dimension=len(vectors[0])
+    if any(len(row)!=dimension or not all(math.isfinite(v) for v in row) for row in vectors):
+        raise ValueError("semantic model returned invalid embeddings")
+    query_vector=vectors[0]
+    query_norm=math.sqrt(sum(v*v for v in query_vector))
+    if query_norm==0:
+        raise ValueError("semantic model returned an empty query embedding")
+    scores=[]
+    for vector in vectors[1:]:
+        norm=math.sqrt(sum(v*v for v in vector))
+        if norm==0:
+            raise ValueError("semantic model returned an empty candidate embedding")
+        scores.append(max(-1.0,min(1.0,sum(a*b for a,b in zip(query_vector,vector))/(query_norm*norm))))
     ranked=[]
     for window,score in zip(windows,scores):
         ranked.append({**window,"semantic_score":round(float(score),6),"review_required":True,
