@@ -114,6 +114,39 @@ def transcript_report(source, cues):
     return {"source":receipt,"cues":valid,"transcript_status":"imported, human verification required"}
 
 
+
+def transcribe_local(source, model_path, language=None):
+    """Run offline Whisper transcription from an already-downloaded local model."""
+    model_dir=Path(model_path).expanduser().resolve()
+    if not model_dir.is_dir():
+        raise ValueError("model_path must be an existing local faster-whisper model directory; downloads are disabled")
+    if language is not None and (not re.fullmatch(r"[a-z]{2,3}",language) or not language.isascii()):
+        raise ValueError("language must be a two- or three-letter language code")
+    receipt=media_receipt(source)
+    if not any(s["codec_type"]=="audio" for s in probe(source)["streams"]):
+        raise ValueError("transcription source needs audio")
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError:
+        raise ValueError("install the optional local ASR dependency with: pip install faster-whisper") from None
+    model=WhisperModel(str(model_dir),device="cpu",compute_type="int8",local_files_only=True)
+    segments,info=model.transcribe(str(source),language=language,beam_size=5,word_timestamps=False,
+                                  vad_filter=True)
+    cues=[]
+    for segment in segments:
+        text_value=segment.text.strip()
+        start,end=float(segment.start),float(segment.end)
+        if not text_value:
+            continue
+        cues.append({"start":start,"end":end,"text":text_value})
+    cues=validate_cues(cues,duration(source))
+    if media_receipt(source)!=receipt:
+        raise ValueError("source changed during transcription")
+    return {"source":receipt,"cues":cues,"transcription_status":"machine-generated; human verification required",
+            "engine":"faster-whisper","model":model_dir.name,"language":getattr(info,"language",language),
+            "language_probability":getattr(info,"language_probability",None),
+            "limitations":"Offline local ASR; verify names, numbers, quotations, speaker attribution and every caption against playback."}
+
 def caption_preview(source, report, output):
     receipt=media_receipt(source)
     if receipt!=report.get("source"):
@@ -225,6 +258,7 @@ def main():
     sub=p.add_subparsers(dest="action",required=True)
     a=sub.add_parser("transcript");a.add_argument("source");a.add_argument("cues");a.add_argument("output")
     a=sub.add_parser("rank");a.add_argument("report");a.add_argument("query");a.add_argument("output");a.add_argument("--minimum",type=float,default=15);a.add_argument("--maximum",type=float,default=40)
+    a=sub.add_parser("transcribe");a.add_argument("source");a.add_argument("model_dir");a.add_argument("output");a.add_argument("--language")
     a=sub.add_parser("captions");a.add_argument("source");a.add_argument("report");a.add_argument("output")
     a=sub.add_parser("music-scan");a.add_argument("source");a.add_argument("output");a.add_argument("--rights",required=True);a.add_argument("--provenance",required=True)
     a=sub.add_parser("music-plan");a.add_argument("report");a.add_argument("visuals");a.add_argument("output");a.add_argument("--ends",nargs="+",type=float,required=True)
@@ -236,6 +270,7 @@ def main():
             r=_read(x.report)
             if media_receipt(r["source"]["path"])!=r["source"]:raise ValueError("source changed")
             _write(x.output,rank_transcript(r["cues"],x.query,duration(r["source"]["path"]),x.minimum,x.maximum))
+        elif x.action=="transcribe":_write(x.output,transcribe_local(x.source,x.model_dir,x.language))
         elif x.action=="captions":print(json.dumps(caption_preview(x.source,_read(x.report),x.output),indent=2))
         elif x.action=="music-scan":_write(x.output,music_onsets(x.source,x.rights,x.provenance))
         elif x.action=="music-plan":_write(x.output,music_manifest(_read(x.report),_read(x.visuals),x.ends))
