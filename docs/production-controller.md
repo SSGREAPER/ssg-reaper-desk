@@ -59,10 +59,29 @@ SHA-256 receipt printed. The render is not proof of editorial quality or rights.
 For music projects the worker is an assembly backend, not beat detection, scene
 generation or automatic synchronization.
 
+## Scout local footage
+
+The recovered scene-detection concept now has a dependency-free local worker.
+It scans a playable authorized video, records a SHA-256 receipt, finds visual
+scene boundaries, and suggests overlapping review windows (up to 100).
+Static scenes still get reviewable windows. The ranking is cut density, not
+speech significance, retention prediction, or fact verification.
+
+```sh
+python scripts/clip_scout.py analyze source.mp4 scout.json --rights "owner-owned recording" --provenance "original recording" --minimum 15 --maximum 40
+python scripts/clip_scout.py manifest scout.json selected.json --pick candidate-001
+python scripts/media_worker.py selected.json reviewed-preview.mp4 --vertical
+```
+
+Inspect the source before selecting; selection does not authorize publication.
+The manifest verifies the source hash against the scan and the renderer checks it
+again. Output reports/manifests are exclusive-create, not overwrites.
+No model, source download, transcript, or semantic highlight scoring is implied.
+
 ## Integration remaining
 
 - Connect Grok Bot/Hermes to authenticated job actions and durable shared storage.
-- Attach actual local source retrieval, transcription, highlight selection,
+- Attach actual source retrieval, speech transcription, semantic highlight selection,
   captioning, music beat analysis and animation generation.
 - Platform adapters must run the existing X post gate at actual send time,
   honor configured authorization and limits, check platform/log before retry,
