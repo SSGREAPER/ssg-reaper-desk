@@ -42,7 +42,7 @@ class TranscriptTests(unittest.TestCase):
                 def encode(self,texts,**kwargs):
                     calls["texts"]=texts;calls["encode_kwargs"]=kwargs
                     # Candidate order: first cue, first+second, second, third.
-                    return [[1.,0.],[.9,.1],[.95,.05],[.1,.9],[.2,.8]]
+                    return [[1.,0.],[.9,.1],[.95,.05],[.1,.9],[.2,.8],[.15,.85]]
             fake=types.ModuleType("sentence_transformers");fake.SentenceTransformer=FakeModel
             old=sys.modules.get("sentence_transformers");sys.modules["sentence_transformers"]=fake
             try:
@@ -61,6 +61,28 @@ class TranscriptTests(unittest.TestCase):
             self.assertEqual(result[0]["start"],0)
             with self.assertRaisesRegex(ValueError,"existing local"):
                 tools.rank_semantic(cues,"mechanical breakdown",6,Path(d)/"missing",1,5)
+
+    def test_semantic_selection_builds_hash_bound_render_manifest(self):
+        from unittest.mock import patch
+        receipt={"path":"/private/source.mp4","sha256":"a"*64}
+        transcript={"source":receipt}
+        candidates={"source":receipt,"ranking_method":"local_sentence_embedding","query":"engine failure",
+                    "candidates":[{"id":"candidate-001","start":12.0,"end":32.0,"semantic_score":.91,"review_required":True},
+                                  {"id":"candidate-002","start":40.0,"end":60.0,"semantic_score":.82,"review_required":True}]}
+        with patch.object(tools,"media_receipt",return_value=receipt), patch.object(tools,"validate_range") as validate:
+            manifest=tools.build_semantic_manifest(transcript,candidates,["candidate-002"],"licensed source","creator-provided clip")
+        self.assertEqual(len(manifest["segments"]),1)
+        segment=manifest["segments"][0]
+        self.assertEqual(segment["candidate_id"],"candidate-002")
+        self.assertEqual(segment["expected_sha256"],receipt["sha256"])
+        self.assertEqual(segment["start"],40.0)
+        self.assertEqual(manifest["editorial_review"],"required")
+        validate.assert_called_once_with(receipt["path"],40.0,60.0)
+        with patch.object(tools,"media_receipt",return_value=receipt):
+            with self.assertRaisesRegex(ValueError,"same source receipt"):
+                tools.build_semantic_manifest(transcript,{**candidates,"source":{**receipt,"sha256":"b"*64}},["candidate-001"],"rights","origin")
+            with self.assertRaisesRegex(ValueError,"unknown semantic candidate"):
+                tools.build_semantic_manifest(transcript,candidates,["candidate-999"],"rights","origin")
 
     def test_reject_overlapping_or_invalid_cues(self):
         for cues in [[{"start":0,"end":2,"text":"a"},{"start":1,"end":4,"text":"b"}],
