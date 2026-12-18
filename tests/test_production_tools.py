@@ -69,6 +69,11 @@ class RealMediaTests(unittest.TestCase):
             report=tools.music_onsets(song,"synthetic test tone","generated fixture")
             for beat in [.5,1,1.5,2,2.5]:
                 self.assertTrue(any(abs(t-beat)<=.06 for t in report["onsets"]),report["onsets"])
+            grid=report["beat_grid"]
+            self.assertEqual(grid["status"],"estimated")
+            self.assertAlmostEqual(grid["bpm"],120,delta=3)
+            self.assertEqual(grid["downbeats"],"not inferred")
+            self.assertTrue(any(abs(t-1.5)<=.06 for t in grid["beats"]),grid)
             source=p/"visual.mp4"
             subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=c=blue:s=160x90:r=30:d=2","-c:v","libx264",str(source)],check=True)
             visuals=[{"source":str(source),"start":0,"end":2,"rights":"fixture","provenance":"test"}]*2
