@@ -61,7 +61,7 @@ class DeskApiTests(unittest.TestCase):
         status, _ = dispatch(str(self.db), "Scout", "POST", f"/v1/jobs/{job_id}/actions/research", {"facts": []})
         self.assertEqual(status, 400)
         status, _ = dispatch(str(self.db), "Owner", "POST", f"/v1/jobs/{job_id}/actions/authorize", {})
-        self.assertEqual(status, 403)
+        self.assertEqual(status, 400)  # Valid role; workflow state blocks premature approval.
 
     def test_api_rejects_non_loopback_bind(self):
         with self.assertRaisesRegex(ValueError, "loopback"):
