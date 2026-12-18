@@ -80,7 +80,7 @@ No model, source download, transcript, or semantic highlight scoring is implied.
 ## Integration remaining
 
 - Connect Grok Bot/Hermes to authenticated job actions and durable shared storage.
-- Attach actual source retrieval, an installed speech transcription model, semantic highlight selection, robust beat/downbeat estimation, and full character animation. Local transcript import, caption burn-in, onset planning and motion graphics are implemented below.
+- Attach actual source retrieval, robust beat/downbeat estimation, and full character animation. Local transcript import, offline Whisper transcription, keyword and local semantic highlight ranking, caption burn-in, onset planning and motion graphics are implemented below.
 - Platform adapters must run the existing X post gate at actual send time,
   honor configured authorization and limits, check platform/log before retry,
   and verify real publication responses. No network send is implemented here.
@@ -103,16 +103,16 @@ python scripts/production_tools.py transcribe source.mp4 ./models/whisper-small 
 ```
 
 The output contains timed cue segments and a SHA-256 receipt for the exact source.
-Run the existing `rank` and `captions` commands against that report. ASR output
+Run the `rank` command for literal keyword matches, or `semantic-rank` with a local embedding model for meaning-based candidate ranking. ASR output
 is machine-generated and must be checked against playback, especially names,
-numbers, quotations and speaker attribution. This is a local inference adapter,
-not a claim of semantic highlight detection.
+numbers, quotations and speaker attribution. This is a local inference adapter; the semantic ranker below uses a separate local sentence-embedding model.
 
 ## Transcript, caption, music and motion worker
 
 ```sh
 python scripts/production_tools.py transcribe source.mp4 ./models/whisper-small transcript.json --language en\npython scripts/production_tools.py transcript source.mp4 timed-cues.json transcript.json
 python scripts/production_tools.py rank transcript.json "patch recoil" candidates.json --minimum 15 --maximum 40
+python scripts/production_tools.py semantic-rank transcript.json "the moment the engine fails" ./models/all-MiniLM-L6-v2 semantic-candidates.json --minimum 15 --maximum 40 --top 8
 python scripts/production_tools.py captions source.mp4 transcript.json captioned.mp4
 python scripts/production_tools.py music-scan song.wav onsets.json --rights "owner-owned" --provenance "original music"
 python scripts/production_tools.py music-plan onsets.json visuals.json selected-music.json --ends 1.0 2.0
@@ -122,8 +122,7 @@ python scripts/production_tools.py motion "MISSION BRIEFING" title-card.mp4 --se
 
 `timed-cues.json` is a list of objects containing numeric start/end seconds and
 text. Import a transcript timed to that exact source file and verify its words
-against playback. This worker ranks literal keyword matches in complete cue
-windows; no ASR model or semantic scoring is installed. Imported captions have
+against playback. The `rank` command returns literal keyword matches. The `semantic-rank` command embeds the query and transcript windows with a local sentence-transformer model, sorts by cosine similarity, and suppresses substantially overlapping duplicate windows. Install `sentence-transformers` and provide a compatible model directory already on disk; `local_files_only=True` prevents downloads. The score is a relevance signal, not a factual judgment, quality guarantee or retention prediction. Verify every selected interval against the source, and do not treat embedding similarity as proof that a statement is true. Imported captions have
 source hashes, and the preview uses actual burned-in captions (FFmpeg libass
 and system font support required). No source is overwritten. Review caption
 legibility, timing and context. For edited timelines, import cues timed to the
