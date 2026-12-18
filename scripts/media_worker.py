@@ -56,7 +56,7 @@ def render_clips(segments, output, vertical=False, music=None):
             if not has_audio:
                 cmd+=["-f","lavfi","-i","anullsrc=r=48000:cl=stereo"]
             cmd+=["-t",str(end-start),"-map","0:v:0","-map","0:a:0" if has_audio else "1:a:0",
-                  "-vf",f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30",
+                  "-vf",f"scale=w='max(2,trunc(min({width},{height}*dar)/2)*2)':h='max(2,trunc(min({height},{width}/dar)/2)*2)',setsar=1,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps=30",
                   "-c:v","libx264","-preset","fast","-crf","20","-pix_fmt","yuv420p",
                   "-af","apad","-c:a","aac","-ar","48000","-ac","2","-shortest",str(part)]
             run(cmd)

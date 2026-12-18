@@ -22,3 +22,19 @@ class MediaTests(unittest.TestCase):
             result=render_clips([s],p/"music.mp4",music={"source":str(song),"rights":"test fixture","provenance":"synthetic test tone"})
             self.assertEqual(result["technical_decode"],"PASS")
             self.assertIsNotNone(result["music"])
+
+    def test_anamorphic_source_preserves_display_ratio(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)
+            fixture=p/"anamorphic_test_only.mp4"
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=c=white:s=720x576:r=30","-vf","setsar=16/15","-t","1","-c:v","libx264",str(fixture)],check=True)
+            segment={"source":str(fixture),"start":0.0,"end":0.5,"rights":"generated test fixture","provenance":"synthetic test only"}
+            result=render_clips([segment],p/"wide.mp4")
+            self.assertEqual(result["technical_decode"],"PASS")
+            # A 4:3 image in a 1280x720 square-pixel frame must occupy 960x720.
+            # Read a center scanline from the decoded output, not the metadata.
+            line=subprocess.check_output(["ffmpeg","-v","error","-i",str(p/"wide.mp4"),"-vf","format=gray,crop=1280:1:0:360","-frames:v","1","-f","rawvideo","-"])
+            lit=[x for x,value in enumerate(line) if value>128]
+            self.assertTrue(lit)
+            self.assertAlmostEqual(lit[0],160,delta=2)
+            self.assertAlmostEqual(lit[-1],1119,delta=2)
