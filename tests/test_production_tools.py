@@ -1,0 +1,88 @@
+import json
+import math
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import production_tools as tools
+from job_controller import media_receipt
+from media_worker import render_clips
+
+class TranscriptTests(unittest.TestCase):
+    def test_keyword_ranking_preserves_complete_utterances(self):
+        cues=[{"start":0,"end":2,"text":"hello world"},{"start":2,"end":5,"text":"patch changes recoil"},
+              {"start":5,"end":8,"text":"this is important context"}]
+        result=tools.rank_transcript(cues, "patch recoil", 10, 1, 5)
+        self.assertEqual((result[0]["start"],result[0]["end"]), (2,5))
+        self.assertEqual(result[0]["text"], "patch changes recoil")
+        self.assertTrue(result[0]["review_required"])
+        self.assertEqual(tools.rank_transcript(cues,"unmatched",10,1,5),[])
+
+    def test_reject_overlapping_or_invalid_cues(self):
+        for cues in [[{"start":0,"end":2,"text":"a"},{"start":1,"end":4,"text":"b"}],
+                     [{"start":0,"end":11,"text":"out of bounds"}],
+                     [{"start":0,"end":1,"text":"  "}]]:
+            with self.subTest(cues=cues), self.assertRaises(ValueError):
+                tools.validate_cues(cues,10)
+
+    def test_srt_rebases_and_escapes_multiline_text(self):
+        text=tools.srt_text([{"start":.25,"end":1.5,"text":"It's 50%: [test]"}])
+        self.assertEqual(text,"1\n00:00:00,250 --> 00:00:01,500\nIt's 50%: [test]\n\n")
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg required")
+class RealMediaTests(unittest.TestCase):
+    def test_captions_require_matching_source_and_render(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d); source=p/"source.mp4"
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=c=black:s=320x180:r=24:d=2","-c:v","libx264",str(source)],check=True)
+            receipt=media_receipt(source)
+            report={"source":receipt,"cues":[{"start":.2,"end":1.5,"text":"SSG REAPER test: 50%"}]}
+            result=tools.caption_preview(source,report,p/"captioned.mp4")
+            self.assertEqual(result["technical_decode"],"PASS")
+            self.assertEqual(result["caption_count"],1)
+            # On a black test source, burned-in white glyphs must change decoded pixels.
+            frame=subprocess.check_output(["ffmpeg","-v","error","-ss","0.8","-i",str(p/"captioned.mp4"),"-frames:v","1","-pix_fmt","gray","-f","rawvideo","-"])
+            self.assertGreater(max(frame),150)
+            report["source"]["sha256"]="0"*64
+            with self.assertRaises(ValueError):tools.caption_preview(source,report,p/"bad.mp4")
+
+    def test_onsets_from_real_click_track_and_synced_render(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d); song=p/"clicks.wav"; rate=8000
+            with wave.open(str(song),"wb") as f:
+                f.setparams((1,2,rate,0,"NONE","not compressed"))
+                # Pulses on .5, 1, 1.5, 2, 2.5 seconds, plus initial silence.
+                f.writeframes(b"".join(struct.pack("<h",int(26000*math.sin(2*math.pi*440*i/rate)) if i>=rate//2 and i%(rate//2)<rate//25 else 0) for i in range(3*rate)))
+            report=tools.music_onsets(song,"synthetic test tone","generated fixture")
+            for beat in [.5,1,1.5,2,2.5]:
+                self.assertTrue(any(abs(t-beat)<=.06 for t in report["onsets"]),report["onsets"])
+            source=p/"visual.mp4"
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=c=blue:s=160x90:r=30:d=2","-c:v","libx264",str(source)],check=True)
+            visuals=[{"source":str(source),"start":0,"end":2,"rights":"fixture","provenance":"test"}]*2
+            manifest=tools.music_manifest(report,visuals,[1.0,2.0])
+            self.assertEqual([x["end"]-x["start"] for x in manifest["segments"]],[1,1])
+            result=render_clips(manifest["segments"],p/"music.mp4",music=manifest["music"])
+            self.assertAlmostEqual(result["duration"],2,delta=.2)
+            self.assertEqual(result["technical_decode"],"PASS")
+            with self.assertRaises(ValueError):tools.music_manifest(report,visuals,[1.0,2.9])
+            stale=dict(manifest["music"],expected_sha256="0"*64)
+            with self.assertRaisesRegex(ValueError,"music changed"):
+                render_clips(manifest["segments"],p/"stale.mp4",music=stale)
+
+    def test_motion_card_real_render(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"motion.mp4"
+            result=tools.motion_card("TEST TITLE",p,seconds=2,vertical=True)
+            self.assertEqual(result["asset_type"],"generated editorial graphic")
+            self.assertEqual(result["technical_decode"],"PASS")
+            self.assertEqual((result["width"],result["height"]),(720,1280))
+            self.assertAlmostEqual(result["duration"],2,delta=.1)
+            before=subprocess.check_output(["ffmpeg","-v","error","-ss","0.05","-i",str(p),"-frames:v","1","-f","rawvideo","-pix_fmt","gray","-"])
+            after=subprocess.check_output(["ffmpeg","-v","error","-ss","1","-i",str(p),"-frames:v","1","-f","rawvideo","-pix_fmt","gray","-"])
+            self.assertNotEqual(before,after)
