@@ -74,6 +74,8 @@ def render_clips(segments, output, vertical=False, music=None):
         if music:
             song=Path(music["source"]).resolve()
             music_record=media_receipt(song)
+            if "expected_sha256" in music and music["expected_sha256"] != music_record["sha256"]:
+                raise ValueError("music changed since selection")
             if not music.get("rights") or not music.get("provenance"):
                 raise ValueError("music rights and provenance assertions required")
             if duration(song)+0.05 < duration(combined):
