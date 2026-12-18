@@ -56,8 +56,7 @@ Use optional manifest music object with source, rights and provenance to replace
 audio with a supplied original or otherwise authorized soundtrack. Explicit
 timestamps must be within the source duration. Output is decoded in full and a
 SHA-256 receipt printed. The render is not proof of editorial quality or rights.
-For music projects the worker is an assembly backend, not beat detection, scene
-generation or automatic synchronization.
+For music projects the worker is an assembly backend; the onset-and-cut planner below supplies explicitly reviewed cut timing. It does not create visual scenes.
 
 ## Scout local footage
 
@@ -81,8 +80,7 @@ No model, source download, transcript, or semantic highlight scoring is implied.
 ## Integration remaining
 
 - Connect Grok Bot/Hermes to authenticated job actions and durable shared storage.
-- Attach actual source retrieval, speech transcription, semantic highlight selection,
-  captioning, music beat analysis and animation generation.
+- Attach actual source retrieval, an installed speech transcription model, semantic highlight selection, robust beat/downbeat estimation, and full character animation. Local transcript import, caption burn-in, onset planning and motion graphics are implemented below.
 - Platform adapters must run the existing X post gate at actual send time,
   honor configured authorization and limits, check platform/log before retry,
   and verify real publication responses. No network send is implemented here.
@@ -90,3 +88,69 @@ No model, source download, transcript, or semantic highlight scoring is implied.
 - Run end-to-end tests on the owner's workstation, including real authorized media.
 
 The controller and renderer are a tested foundation, not a fully deployed desk.
+
+## Offline speech transcription
+
+Install the optional `faster-whisper` package in the local Python environment and
+place a compatible model directory on disk (for example, a CTranslate2
+faster-whisper model). The transcribe command uses CPU int8 and
+`local_files_only=True`; it refuses model names or missing directories, so it
+does not download model files or send audio to a service.
+
+```sh
+pip install faster-whisper
+python scripts/production_tools.py transcribe source.mp4 ./models/whisper-small transcript.json --language en
+```
+
+The output contains timed cue segments and a SHA-256 receipt for the exact source.
+Run the existing `rank` and `captions` commands against that report. ASR output
+is machine-generated and must be checked against playback, especially names,
+numbers, quotations and speaker attribution. This is a local inference adapter,
+not a claim of semantic highlight detection.
+
+## Transcript, caption, music and motion worker
+
+```sh
+python scripts/production_tools.py transcribe source.mp4 ./models/whisper-small transcript.json --language en\npython scripts/production_tools.py transcript source.mp4 timed-cues.json transcript.json
+python scripts/production_tools.py rank transcript.json "patch recoil" candidates.json --minimum 15 --maximum 40
+python scripts/production_tools.py captions source.mp4 transcript.json captioned.mp4
+python scripts/production_tools.py music-scan song.wav onsets.json --rights "owner-owned" --provenance "original music"
+python scripts/production_tools.py music-plan onsets.json visuals.json selected-music.json --ends 1.0 2.0
+python scripts/media_worker.py selected-music.json music-preview.mp4
+python scripts/production_tools.py motion "MISSION BRIEFING" title-card.mp4 --seconds 3 --vertical
+```
+
+`timed-cues.json` is a list of objects containing numeric start/end seconds and
+text. Import a transcript timed to that exact source file and verify its words
+against playback. This worker ranks literal keyword matches in complete cue
+windows; no ASR model or semantic scoring is installed. Imported captions have
+source hashes, and the preview uses actual burned-in captions (FFmpeg libass
+and system font support required). No source is overwritten. Review caption
+legibility, timing and context. For edited timelines, import cues timed to the
+final edit rather than reuse source timestamps.
+
+The music scanner decodes mono PCM and flags energy onsets. It is not a reliable
+tempo or downbeat detector for all genres. Listen and choose actual endpoints
+from the report. `visuals.json` is an array of authorized source-range objects,
+one per chosen endpoint; the planner trims each clip without speeding it up or
+stretching it. Endpoint tolerance is 60 ms, and actual frame/audio encoding may
+round timing. The worker checks source hashes again before rendering. It replaces
+original clip audio with the supplied soundtrack: use only for music-video
+production, not for documentary tape that requires original audio.
+
+Motion is an original animated charcoal/red editorial graphic, not generated
+documentary footage or a 3D character-scene engine.
+
+## Job runner
+
+```sh
+python scripts/desk_runner.py --db private.sqlite render JOB_ID selected.json preview.mp4 --vertical
+python scripts/desk_runner.py --db private.sqlite export JOB_ID offline-handoff.json
+```
+
+Render is allowed only after Scout and Writer handoffs. Successful renders
+enter independent Proof review with hashed media receipts and a revision check.
+The export requires Proof PASS, Owner approval and Ship's package transition.
+It verifies content and media hashes again. The output is an offline handoff
+JSON, not permission to send and not evidence of an upload. No network publishing
+is implemented by this runner.

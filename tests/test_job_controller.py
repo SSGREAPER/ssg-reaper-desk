@@ -52,6 +52,19 @@ class ControllerTests(unittest.TestCase):
     def test_missing_media(self):
         self.research();self.draft();self.asset.unlink()
         with self.assertRaises(ValueError):self.render()
+    def test_worker_receipt_mismatch_cannot_enter_proof(self):
+        self.research();self.draft()
+        wrong={"path":str(self.asset),"sha256":"0"*64,"bytes":len(b"test only")}
+        with self.assertRaises(ValueError):
+            self.act("Clip","render",{"paths":[str(self.asset)],"expected_receipts":[wrong]})
+        self.assertEqual(self.d.get(self.id)["state"],"production")
+    def test_stale_worker_revision_blocked(self):
+        from job_controller import fingerprint
+        old=fingerprint(self.d.get(self.id))
+        self.research()
+        with self.assertRaisesRegex(ValueError,"job changed"):
+            self.d.act(self.id,"Writer","draft",{},expected_job_hash=old)
+        self.assertEqual(self.d.get(self.id)["state"],"writing")
     def test_changed_media_blocks_authorization(self):
         self.to_proof();self.proof();self.asset.write_text("changed")
         with self.assertRaises(ValueError):self.act("Owner","authorize",{})
