@@ -87,6 +87,40 @@ class RealMediaTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"music changed"):
                 render_clips(manifest["segments"],p/"stale.mp4",music=stale)
 
+
+    def test_offline_transcription_uses_local_model_and_returns_timed_cues(self):
+        import types
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d); source=p/"voice.wav"; rate=8000
+            with wave.open(str(source),"wb") as f:
+                f.setparams((1,2,rate,0,"NONE","not compressed"))
+                f.writeframes(b"".join(struct.pack("<h",int(5000*math.sin(2*math.pi*220*i/rate))) for i in range(rate*2)))
+            model_dir=p/"local-model";model_dir.mkdir()
+            calls={}
+            class Info:
+                language="en"
+                language_probability=.99
+            class FakeModel:
+                def __init__(self,path,**kwargs):
+                    calls["path"]=path;calls["kwargs"]=kwargs
+                def transcribe(self,path,**kwargs):
+                    calls["transcribe"]=kwargs
+                    return iter([types.SimpleNamespace(start=.1,end=1.2,text="  locally transcribed words  ")]),Info()
+            fake=types.ModuleType("faster_whisper");fake.WhisperModel=FakeModel
+            old=sys.modules.get("faster_whisper");sys.modules["faster_whisper"]=fake
+            try:
+                result=tools.transcribe_local(source,model_dir,"en")
+            finally:
+                if old is None:sys.modules.pop("faster_whisper",None)
+                else:sys.modules["faster_whisper"]=old
+            self.assertEqual(result["cues"],[{"start":.1,"end":1.2,"text":"locally transcribed words"}])
+            self.assertEqual(result["transcription_status"],"machine-generated; human verification required")
+            self.assertTrue(calls["kwargs"]["local_files_only"])
+            self.assertEqual(calls["kwargs"]["device"],"cpu")
+            self.assertEqual(calls["transcribe"]["language"],"en")
+            with self.assertRaisesRegex(ValueError,"existing local"):
+                tools.transcribe_local(source,p/"missing-model")
+
     def test_motion_card_real_render(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"motion.mp4"
