@@ -61,6 +61,9 @@ def create_auth_file(path: str | Path) -> dict[str, str]:
 
 def load_auth_file(path: str | Path) -> dict[str, str]:
     target = Path(path).expanduser().resolve(strict=True)
+    repo_root = Path(__file__).resolve().parents[1]
+    if target == repo_root or repo_root in target.parents:
+        raise ValueError("authentication file must be outside the repository")
     if not target.is_file():
         raise ValueError("authentication file must be a regular file")
     if os.name == "posix" and stat.S_IMODE(target.stat().st_mode) & 0o077:
