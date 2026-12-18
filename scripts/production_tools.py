@@ -399,7 +399,11 @@ def main():
         elif x.action=="semantic-rank":
             r=_read(x.report)
             if media_receipt(r["source"]["path"])!=r["source"]:raise ValueError("source changed")
-            _write(x.output,rank_semantic(r["cues"],x.query,duration(r["source"]["path"]),x.model_dir,x.minimum,x.maximum,x.top))
+            candidates=rank_semantic(r["cues"],x.query,duration(r["source"]["path"]),x.model_dir,x.minimum,x.maximum,x.top)
+            _write(x.output,{"source":r["source"],"query":x.query,"model":Path(x.model_dir).name,
+                             "ranking_method":"local_sentence_embedding","candidates":candidates,
+                             "editorial_review":"required",
+                             "limitations":"Embedding similarity ranks topical relevance only. It does not verify claims, predict retention, establish context or approve a clip. Review every candidate against the original media."})
         elif x.action=="transcribe":_write(x.output,transcribe_local(x.source,x.model_dir,x.language))
         elif x.action=="captions":print(json.dumps(caption_preview(x.source,_read(x.report),x.output),indent=2))
         elif x.action=="music-scan":_write(x.output,music_onsets(x.source,x.rights,x.provenance))
