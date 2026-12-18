@@ -3,9 +3,9 @@
 [![tests](https://github.com/SSGREAPER/ssg-reaper-desk/actions/workflows/tests.yml/badge.svg)](https://github.com/SSGREAPER/ssg-reaper-desk/actions/workflows/tests.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**A multi-agent content desk built on Grok Bot for veteran creator [SSG REAPER](https://x.com/SSGREAPER_). Brand line: *We Have Your SIX.***
+**A multi-agent content desk built on Grok Bot for veteran creator [SSG REAPER](https://x.com/SSGREAPER_).**
 
-SSG REAPER makes men's and veterans' mental-health content and gaming news. This repo shows how the desk behind it works: eight single-purpose agents, a job flow with hard gates, and a learning loop that turns mistakes into tested rules. It contains the agent charters, the architecture and loop docs, and three small tested tools the desk runs in production.
+SSG REAPER covers men's mental health, veteran mental health, news, gaming, streamers and drama across YouTube, TikTok, X and Instagram. This repo shows how the desk behind it works: eight single-purpose agents, a job flow with hard gates, and a learning loop that turns mistakes into tested rules. It contains the agent charters, the architecture and loop docs, and three small tested tools the desk runs in production.
 
 ## The crew (v2)
 
@@ -95,3 +95,7 @@ tests/       unit tests (python -m unittest)
 ## License
 
 [MIT](LICENSE). This repo describes how the desk works; it contains no accounts, credentials, footage, or private files.
+
+## Local production infrastructure
+
+The persistent [job controller](scripts/job_controller.py) and [FFmpeg media worker](scripts/media_worker.py) provide review-gated job handoffs and actual explicit-range media renders. See [production setup and limits](docs/production-controller.md). No automatic platform send is implemented.
