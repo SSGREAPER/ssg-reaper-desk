@@ -71,6 +71,7 @@ Python 3.10+ tools with tests. Media tools require FFmpeg/ffprobe (captioning an
 | [`scripts/clip_scout.py`](scripts/clip_scout.py) | Visual scene candidates with explicit review and hash-bound selections |
 | [`scripts/production_tools.py`](scripts/production_tools.py) | Offline local Whisper transcription, timed transcript import, keyword and local embedding-based semantic highlight ranking, explicit semantic candidate selection into source-hash-bound clip manifests, caption burn-in, audio-onset cut plans, original motion title cards |
 | [`scripts/desk_runner.py`](scripts/desk_runner.py) | Actual render-to-Proof workflow and authorized offline export |
+| [`scripts/desk_api.py`](scripts/desk_api.py) | Authenticated loopback API with role-scoped bearer tokens and restricted workflow actions |
 
 ```bash
 python -m unittest discover -s tests -v
@@ -105,4 +106,4 @@ tests/       unit tests (python -m unittest)
 
 ## Local production infrastructure
 
-The persistent [job controller](scripts/job_controller.py) and [FFmpeg media worker](scripts/media_worker.py) provide review-gated job handoffs and actual explicit-range media renders. The [clip scout](scripts/clip_scout.py) scans local footage for review candidates and builds an explicit, source-hash-bound render manifest. See [production setup and limits](docs/production-controller.md). No automatic platform send is implemented.
+The persistent [job controller](scripts/job_controller.py) and [FFmpeg media worker](scripts/media_worker.py) provide review-gated job handoffs and actual explicit-range media renders. The [clip scout](scripts/clip_scout.py) scans local footage for review candidates and builds an explicit, source-hash-bound render manifest. See [production setup and limits](docs/production-controller.md). No automatic platform send is implemented. The [authenticated local API](scripts/desk_api.py) provides role-bound control access on loopback only; token digests and databases stay outside the repository. It does not connect external agents or publish.
