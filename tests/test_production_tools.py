@@ -23,6 +23,13 @@ class TranscriptTests(unittest.TestCase):
         self.assertEqual(result[0]["text"], "patch changes recoil")
         self.assertTrue(result[0]["review_required"])
         self.assertEqual(tools.rank_transcript(cues,"unmatched",10,1,5),[])
+        # A keyword in the final short cue must extend backwards to a valid window.
+        late=[{"start":0,"end":15,"text":"unrelated opening material"},
+              {"start":15,"end":16,"text":"recoil"}]
+        result=tools.rank_transcript(late,"recoil",16)
+        self.assertEqual(len(result),1)
+        self.assertEqual((result[0]["start"],result[0]["end"]),(0,16))
+
 
     def test_reject_overlapping_or_invalid_cues(self):
         for cues in [[{"start":0,"end":2,"text":"a"},{"start":1,"end":4,"text":"b"}],
@@ -65,6 +72,11 @@ class RealMediaTests(unittest.TestCase):
             source=p/"visual.mp4"
             subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=c=blue:s=160x90:r=30:d=2","-c:v","libx264",str(source)],check=True)
             visuals=[{"source":str(source),"start":0,"end":2,"rights":"fixture","provenance":"test"}]*2
+
+            # A selected visual must not silently adopt a replacement file hash.
+            stale_visual=dict(visuals[0],expected_sha256="0"*64)
+            with self.assertRaisesRegex(ValueError,"visual changed"):
+                tools.music_manifest(report,[stale_visual,visuals[1]],[1.0,2.0])
             manifest=tools.music_manifest(report,visuals,[1.0,2.0])
             self.assertEqual([x["end"]-x["start"] for x in manifest["segments"]],[1,1])
             result=render_clips(manifest["segments"],p/"music.mp4",music=manifest["music"])
