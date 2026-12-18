@@ -8,3 +8,9 @@ __pycache__/
 *.jsonl
 !examples/*.jsonl
 .DS_Store
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+private/
+renders/
