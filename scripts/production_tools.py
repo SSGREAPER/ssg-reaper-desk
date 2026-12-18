@@ -65,8 +65,9 @@ def rank_transcript(cues, query, total, minimum=15, maximum=40, top=8):
             hits = sorted(terms & set(re.findall(r"\w+", text.casefold())))
             if hits:
                 rows.append({"start":cue["start"],"end":end,"text":text,"matched_terms":hits,"review_required":True})
-            # Prefer the shortest complete window meeting minimum and don't cut words.
-            break
+                # Stop at the shortest complete matching window; keep extending
+                # nonmatching windows so late keywords are not discarded.
+                break
     rows.sort(key=lambda x:(-len(x["matched_terms"]),x["end"]-x["start"],x["start"]))
     return rows[:top]
 
@@ -177,10 +178,14 @@ def music_manifest(report, visuals, boundaries):
             raise ValueError("endpoints must be increasing reviewed onset candidates")
         s=dict(item);a=float(s["start"]);b=float(s["end"])
         validate_range(s["source"],a,b)
+        current=media_receipt(s["source"])
+        expected=s.get("expected_sha256")
+        if expected is not None and expected != current["sha256"]:
+            raise ValueError("visual changed since selection")
         if not nonempty(s.get("rights")) or not nonempty(s.get("provenance")) or b-a+1e-6<end-start:
             raise ValueError("visual needs rights, provenance and enough duration for cut")
         s["end"]=a+end-start
-        s["expected_sha256"]=media_receipt(s["source"])["sha256"]
+        s["expected_sha256"]=expected or current["sha256"]
         segments.append(s);start=end
     return {"segments":segments,"music":{"source":source["path"],"rights":report["rights"],
             "provenance":report["provenance"],"expected_sha256":source["sha256"]},
