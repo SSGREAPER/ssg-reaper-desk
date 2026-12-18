@@ -192,8 +192,60 @@ def music_onsets(source, rights, provenance):
                 onsets.append(t)
     if media_receipt(source)!=receipt:
         raise ValueError("music changed during analysis")
-    return {"source":receipt,"duration":total,"onsets":onsets,"rights":rights,"provenance":provenance,
-            "limitations":"Energy-onset candidates, not a confirmed beat grid; listen and approve cuts."}
+    beat_grid=estimate_beat_grid(onsets,total)
+    return {"source":receipt,"duration":total,"onsets":onsets,"beat_grid":beat_grid,"rights":rights,"provenance":provenance,
+            "limitations":"Energy onsets and an onset-derived beat-grid estimate only. Meter and downbeats are not inferred; listen and approve every cut."}
+
+
+def estimate_beat_grid(onsets, total, minimum_bpm=60, maximum_bpm=180):
+    """Estimate a beat period and phase from detected onsets; never label downbeats."""
+    if not math.isfinite(total) or total<=0 or not (30<=minimum_bpm<maximum_bpm<=240):
+        raise ValueError("invalid beat-grid bounds")
+    clean=[]
+    for value in onsets:
+        t=float(value)
+        if not math.isfinite(t) or t<0 or t>total:
+            raise ValueError("onsets must be finite timestamps within duration")
+        clean.append(t)
+    clean=sorted(set(clean))
+    if len(clean)<4:
+        return {"status":"insufficient_onsets","bpm":None,"period":None,"phase":None,
+                "beats":[],"downbeats":"not inferred"}
+    intervals=[b-a for a,b in zip(clean,clean[1:]) if b>a]
+    low,high=60/maximum_bpm,60/minimum_bpm
+    best=None
+    # Fold intervals onto candidate beat periods, allowing skipped beats.
+    steps= max(1,round((high-low)/.0025))
+    for k in range(steps+1):
+        period=low+(high-low)*k/steps
+        errors=[]
+        for gap in intervals:
+            multiple=max(1,round(gap/period))
+            errors.append(abs(gap-multiple*period))
+        tolerance=min(.09,period*.18)
+        inliers=sum(error<=tolerance for error in errors)
+        mean_error=sum(min(error,tolerance*3) for error in errors)/len(errors)
+        score=(inliers/len(errors),-mean_error)
+        if best is None or score>best[0]:
+            best=(score,period)
+    period=best[1]
+    # Choose phase with the greatest number of onset-aligned events.
+    phase_candidates=[(t%period) for t in clean]
+    phase=max(phase_candidates,key=lambda p:sum(min(abs(((t-p+period/2)%period)-period/2),period/2) for t in clean))
+    residuals=[min(abs(((t-phase+period/2)%period)-period/2),period/2) for t in clean]
+    aligned=sum(e<=min(.09,period*.18) for e in residuals)
+    confidence=aligned/len(clean)
+    first=phase
+    while first>0:first-=period
+    while first<0:first+=period
+    beats=[]
+    t=first
+    while t<=total+.0001:
+        if t>=0:beats.append(round(t,3))
+        t+=period
+    return {"status":"estimated" if confidence>=.6 else "low_confidence",
+            "bpm":round(60/period,2),"period":round(period,4),"phase":round(phase,4),
+            "confidence":round(confidence,3),"beats":beats,"downbeats":"not inferred"}
 
 
 def music_manifest(report, visuals, boundaries):
