@@ -33,7 +33,6 @@ class TranscriptTests(unittest.TestCase):
 
     def test_local_semantic_ranking_uses_local_model_and_deduplicates(self):
         import types
-        import numpy as np
         with tempfile.TemporaryDirectory() as d:
             model_dir=Path(d)/"embedding-model";model_dir.mkdir()
             calls={}
@@ -43,7 +42,7 @@ class TranscriptTests(unittest.TestCase):
                 def encode(self,texts,**kwargs):
                     calls["texts"]=texts;calls["encode_kwargs"]=kwargs
                     # Candidate order: first cue, first+second, second, third.
-                    return np.array([[1.,0.],[.9,.1],[.95,.05],[.1,.9],[.2,.8]])
+                    return [[1.,0.],[.9,.1],[.95,.05],[.1,.9],[.2,.8]]
             fake=types.ModuleType("sentence_transformers");fake.SentenceTransformer=FakeModel
             old=sys.modules.get("sentence_transformers");sys.modules["sentence_transformers"]=fake
             try:
