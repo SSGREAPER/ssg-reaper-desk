@@ -31,6 +31,38 @@ class TranscriptTests(unittest.TestCase):
         self.assertEqual((result[0]["start"],result[0]["end"]),(0,16))
 
 
+    def test_local_semantic_ranking_uses_local_model_and_deduplicates(self):
+        import types
+        import numpy as np
+        with tempfile.TemporaryDirectory() as d:
+            model_dir=Path(d)/"embedding-model";model_dir.mkdir()
+            calls={}
+            class FakeModel:
+                def __init__(self,path,**kwargs):
+                    calls["path"]=path;calls["kwargs"]=kwargs
+                def encode(self,texts,**kwargs):
+                    calls["texts"]=texts;calls["encode_kwargs"]=kwargs
+                    # Candidate order: first cue, first+second, second, third.
+                    return np.array([[1.,0.],[.9,.1],[.95,.05],[.1,.9],[.2,.8]])
+            fake=types.ModuleType("sentence_transformers");fake.SentenceTransformer=FakeModel
+            old=sys.modules.get("sentence_transformers");sys.modules["sentence_transformers"]=fake
+            try:
+                cues=[{"start":0,"end":2,"text":"the vehicle failed"},{"start":2,"end":4,"text":"because the engine overheated"},
+                      {"start":4,"end":6,"text":"the team repaired it"}]
+                result=tools.rank_semantic(cues,"mechanical breakdown",6,model_dir,1,5,5)
+            finally:
+                if old is None:sys.modules.pop("sentence_transformers",None)
+                else:sys.modules["sentence_transformers"]=old
+            self.assertEqual(calls["kwargs"],{"device":"cpu","local_files_only":True})
+            self.assertTrue(calls["encode_kwargs"]["normalize_embeddings"])
+            self.assertEqual(result[0]["ranking_method"],"local_sentence_embedding")
+            self.assertTrue(result[0]["review_required"])
+            # The two highest scoring windows substantially overlap, so only one survives.
+            self.assertEqual(len([x for x in result if x["start"]==0]),1)
+            self.assertEqual(result[0]["start"],0)
+            with self.assertRaisesRegex(ValueError,"existing local"):
+                tools.rank_semantic(cues,"mechanical breakdown",6,Path(d)/"missing",1,5)
+
     def test_reject_overlapping_or_invalid_cues(self):
         for cues in [[{"start":0,"end":2,"text":"a"},{"start":1,"end":4,"text":"b"}],
                      [{"start":0,"end":11,"text":"out of bounds"}],
