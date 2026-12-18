@@ -17,6 +17,45 @@ python scripts/job_controller.py --db /path/to/private/desk.sqlite list
 python scripts/job_controller.py --db /path/to/private/desk.sqlite act JOB_ID Scout research --json /path/to/private/research.json
 ```
 
+## Authenticated production API
+
+The local API binds only to a loopback address. It authenticates each request with a
+role-specific bearer token and derives the actor from that token; callers cannot
+claim another role in the JSON body. Tokens are generated locally, only their
+SHA-256 digests are stored, and the private token file must be outside this repo
+with owner-only permissions (600 on POSIX). The API has no platform-send endpoint,
+no CORS allowance, no external model calls and no public-network listener.
+
+Generate role tokens once; securely store the displayed secrets. They cannot be
+recovered from the private digest file:
+```sh
+python scripts/desk_api.py init-auth --tokens /private/path/ssg-reaper-role-tokens.json
+python scripts/desk_api.py serve --db /private/path/desk.sqlite --tokens /private/path/ssg-reaper-role-tokens.json --bind 127.0.0.1 --port 8765
+```
+
+Send `Authorization: Bearer <role-token>` and JSON requests to
+`http://127.0.0.1:8765`. `GET /health` reports local process health only.
+Authenticated endpoints: `POST /v1/jobs` (CEO only),
+`GET /v1/jobs`, `GET /v1/jobs/{id}`,
+`GET /v1/jobs/{id}/events`, and
+`POST /v1/jobs/{id}/actions/{action}`. Action tokens are restricted to the
+matching Scout, Writer, Clip, Proof, CEO, Owner or Ship role. Listing and audit
+visibility are separately restricted. Request bodies are capped at 1 MiB.
+Do not expose this API through a reverse proxy or bind it to a LAN address.
+
+Example job intake:
+```sh
+curl -H "Authorization: Bearer $CEO_TOKEN" -H "Content-Type: application/json" \
+  -d '{"title":"Story","pillar":"news","platform":"youtube","done_when":"Proof PASS and Owner-approved offline handoff"}' \
+  http://127.0.0.1:8765/v1/jobs
+```
+
+This API is the local authenticated control surface, not a full agent runtime.
+It does not connect Grok Bot/Hermes, create agents, fetch sources, or publish.
+The underlying CLI remains a trusted local-machine interface; do not expose it
+to untrusted users. Store the database, token file, media and logs outside the
+public repository.
+
 ## Job transitions
 
 | Action | Actor | Data |
@@ -33,10 +72,7 @@ python scripts/job_controller.py --db /path/to/private/desk.sqlite act JOB_ID Sc
 Unknown dates may be explicitly marked "unknown". Receipts must not be fabricated.
 Hashes prevent silently changing the package or its media after review. A second
 failed review escalates to the CEO. Every successful transition is stored with
-its timestamp. The CLI is single-machine local infrastructure; role names are
-not authentication. Protect filesystem access and authenticate external agent
-calls in the integration layer. A publication receipt is an adapter assertion,
-not independently confirmed by the controller.
+its timestamp. The CLI is single-machine local infrastructure; role names are not authentication. For multi-agent local integrations, use the authenticated loopback API below. A publication receipt is an adapter assertion, not independently confirmed by the controller.
 
 ## Render actual clips
 
@@ -79,12 +115,12 @@ No model, source download, transcript, or semantic highlight scoring is implied.
 
 ## Integration remaining
 
-- Connect Grok Bot/Hermes to authenticated job actions and durable shared storage.
+- Connect Grok Bot/Hermes to the authenticated loopback API and provision durable shared storage with authenticated service identities.
 - Attach actual source retrieval, robust beat/downbeat estimation, and full character animation. Local transcript import, offline Whisper transcription, keyword and local semantic highlight ranking, caption burn-in, onset planning and motion graphics are implemented below.
 - Platform adapters must run the existing X post gate at actual send time,
   honor configured authorization and limits, check platform/log before retry,
   and verify real publication responses. No network send is implemented here.
-- Attach Comms and Coach to platform receipts and measured analytics.
+- Attach Comms and Coach to verified platform receipts and measured analytics.
 - Run end-to-end tests on the owner's workstation, including real authorized media.
 
 The controller and renderer are a tested foundation, not a fully deployed desk.
