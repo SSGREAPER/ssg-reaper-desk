@@ -89,10 +89,29 @@ No model, source download, transcript, or semantic highlight scoring is implied.
 
 The controller and renderer are a tested foundation, not a fully deployed desk.
 
+## Offline speech transcription
+
+Install the optional `faster-whisper` package in the local Python environment and
+place a compatible model directory on disk (for example, a CTranslate2
+faster-whisper model). The transcribe command uses CPU int8 and
+`local_files_only=True`; it refuses model names or missing directories, so it
+does not download model files or send audio to a service.
+
+```sh
+pip install faster-whisper
+python scripts/production_tools.py transcribe source.mp4 ./models/whisper-small transcript.json --language en
+```
+
+The output contains timed cue segments and a SHA-256 receipt for the exact source.
+Run the existing `rank` and `captions` commands against that report. ASR output
+is machine-generated and must be checked against playback, especially names,
+numbers, quotations and speaker attribution. This is a local inference adapter,
+not a claim of semantic highlight detection.
+
 ## Transcript, caption, music and motion worker
 
 ```sh
-python scripts/production_tools.py transcript source.mp4 timed-cues.json transcript.json
+python scripts/production_tools.py transcribe source.mp4 ./models/whisper-small transcript.json --language en\npython scripts/production_tools.py transcript source.mp4 timed-cues.json transcript.json
 python scripts/production_tools.py rank transcript.json "patch recoil" candidates.json --minimum 15 --maximum 40
 python scripts/production_tools.py captions source.mp4 transcript.json captioned.mp4
 python scripts/production_tools.py music-scan song.wav onsets.json --rights "owner-owned" --provenance "original music"
